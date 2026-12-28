@@ -1,5 +1,6 @@
 // Drives the real app and saves screenshots. Parts are independent and can run side by side:
 //   npm run smoke -- regions | race | bluetooth
+// `readme` retakes the pictures in docs/ that the README shows.
 process.env.LONGWATER_SMOKE = '1';
 const { app } = require('electron');
 const { mkdirSync, mkdtempSync, writeFileSync } = require('node:fs');
@@ -8,7 +9,7 @@ const path = require('node:path');
 app.setPath('userData', mkdtempSync(path.join(os.tmpdir(), 'longwater-smoke-'))); // never touch real history
 const { createWindow } = require('../main.cjs');
 
-const part = process.argv.find((a) => ['regions', 'race', 'bluetooth'].includes(a));
+const part = process.argv.find((a) => ['regions', 'race', 'bluetooth', 'readme'].includes(a));
 const out = path.join(__dirname, '..', 'screenshots'); mkdirSync(out, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let errors = 0;
@@ -47,6 +48,16 @@ app.whenReady().then(async () => {
     console.log(JSON.stringify(s)); ok &&= s.finished && s.distance === 500;
     // Demo rows must not be stored.
     ok &&= await run(`localStorage.getItem('longwater.rows') === null`);
+  } else if (part === 'readme') {
+    const docs = path.join(__dirname, '..', 'docs'); mkdirSync(docs, { recursive: true });
+    const photo = async (name) => writeFileSync(path.join(docs, `${name}.jpg`), (await win.webContents.capturePage()).toJPEG(85));
+    await click('demo'); await wait(500); await photo('menu');
+    await run(`document.getElementById('region-toast').style.display = 'none'`);
+    for (const [region, name, camera] of [[0, 'willow-reach', 0], [1, 'pinefall-fjord', 0], [2, 'ember-valley', 0], [3, 'redwall-canyon', 0], [4, 'northlight', 0], [2, 'side-view', 1]]) {
+      await pick('region', region); await pick('goal', 3); await click('start'); await run(`longwater.setCamera(${camera})`);
+      await wait(600); await speedUp(30); await wait(4500); await photo(name);
+      await run(`document.getElementById('finish').click(); document.getElementById('to-menu').click()`);
+    }
   } else if (part === 'bluetooth') {
     console.log('adapter available:', await run('navigator.bluetooth.getAvailability()'));
     await click('connect'); await wait(6000);
@@ -57,7 +68,7 @@ app.whenReady().then(async () => {
     // Prove the radio path works by counting any nearby Bluetooth LE devices.
     await run(`window.seen = 0; desktop.onBluetoothDevices((d) => { seen = Math.max(seen, d.length); }); navigator.bluetooth.requestDevice({ acceptAllDevices: true }).catch(() => {}); 0`);
     await wait(8000); console.log('any nearby devices:', await run('seen')); await run(`desktop.chooseBluetoothDevice('')`);
-  } else { console.log('Choose a part: regions, race or bluetooth'); ok = false; }
+  } else { console.log('Choose a part: regions, race, bluetooth or readme'); ok = false; }
   console.log(part, ok && !errors ? 'PASS' : 'FAIL', 'errors', errors);
   app.exit(ok && !errors ? 0 : 1);
 }).catch((error) => { console.error(error); app.exit(1); });
