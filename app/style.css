@@ -1,0 +1,79 @@
+@font-face { font-family: Barlow; font-weight: 500; src: url(/lib/@fontsource/barlow-condensed/files/barlow-condensed-latin-500-normal.woff2); }
+@font-face { font-family: Barlow; font-weight: 600; src: url(/lib/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2); }
+:root { --deep: #0c2a33; --deep-2: #17404b; --foam: #f1f6f1; --mist: #a9c4c6; --buoy: #ff6a2b; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: var(--deep); color: var(--foam); font: 500 20px/1.3 Barlow, 'Arial Narrow', sans-serif; font-variant-numeric: tabular-nums; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+h1, h2, legend, output { font-weight: 600; }
+
+button { font: inherit; font-weight: 600; color: var(--foam); background: var(--deep-2); border: 0; border-radius: 4px; padding: 9px 16px; cursor: pointer; }
+button:hover { background: #22545f; }
+button.strong { background: var(--foam); color: var(--deep); }
+button.strong:hover { background: #fff; }
+button.go { background: var(--buoy); color: #1c0d05; font-size: 27px; padding: 13px; width: 100%; }
+button.go:hover { background: #ff7f47; }
+button:disabled { background: #17353e; color: #7f9da1; cursor: default; }
+:focus-visible, input:focus-visible + span { outline: 3px solid var(--foam); outline-offset: 2px; }
+.row { display: flex; gap: 8px; }
+
+#menu { scrollbar-width: thin; scrollbar-color: #2f6470 var(--deep); position: fixed; inset: 0 auto 0 0; width: 432px; padding: 30px 34px; overflow-y: auto; background: var(--deep); display: none; flex-direction: column; gap: 20px; }
+[data-screen=menu] #menu { display: flex; }
+h1 { font-size: 58px; line-height: .95; letter-spacing: -.01em; }
+#menu h2, legend { font-size: 18px; color: var(--mist); font-weight: 500; padding: 0; margin-bottom: 6px; }
+#rower-status { font-size: 24px; font-weight: 600; margin-bottom: 10px; }
+#picker { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--deep-2); display: grid; gap: 10px; justify-items: start; }
+#devices { list-style: none; padding: 0; width: 100%; display: grid; gap: 6px; }
+#devices button { width: 100%; text-align: left; background: var(--foam); color: var(--deep); }
+fieldset { border: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+fieldset label { cursor: pointer; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 6px 12px; border-radius: 4px; background: var(--deep-2); }
+fieldset label:hover span { background: #22545f; }
+fieldset input:checked + span { background: var(--foam); color: var(--deep); font-weight: 600; }
+fieldset input:disabled + span { background: #12323b; color: #7f9da1; cursor: default; }
+#pace-control { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; }
+#pace-control button { width: 42px; padding: 5px 0; font-size: 22px; }
+#pace-control output { font-size: 27px; min-width: 52px; text-align: center; }
+small { font-size: 17px; font-weight: 500; }
+#start-hint { color: var(--mist); font-size: 18px; margin-top: -10px; }
+#history table { width: 100%; border-collapse: collapse; font-size: 18px; }
+#history td { padding: 4px 0; border-top: 1px solid var(--deep-2); }
+#history td:not(:first-child) { text-align: right; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+[data-screen=row] #hud { display: block; }
+#track { position: absolute; top: 26px; left: 5vw; right: 5vw; height: 6px; background: rgb(12 42 51 / .55); border-radius: 3px; }
+#track-fill { height: 100%; width: 0; background: var(--foam); border-radius: 3px; }
+#track i { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; border: 3px solid var(--deep); left: 0; }
+#track-you { background: var(--buoy); }
+#track-rival { background: #8fd3dc; }
+#region-toast { position: absolute; top: 15vh; width: 100%; text-align: center; font-size: 58px; font-weight: 600; text-shadow: 0 1px 14px rgb(12 42 51 / .7); opacity: 0; transition: opacity 1s; }
+#region-toast.show { opacity: 1; }
+#notice { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: var(--deep); padding: 8px 20px; border-radius: 4px; font-size: 26px; font-weight: 600; }
+#notice:empty { display: none; }
+#readouts { position: absolute; inset: auto 0 0; padding: 14px 3vw 40px; background: rgb(12 42 51 / .86); display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 3vw; }
+.side { display: flex; gap: 2vw; align-items: end; }
+.side:last-child { justify-content: flex-end; }
+#readouts output { display: block; font-size: clamp(38px, 4.4vw, 76px); line-height: 1; }
+#readouts small { color: var(--mist); font-size: clamp(16px, 1.35vw, 22px); white-space: nowrap; }
+#split { text-align: center; }
+#split output { font-size: clamp(76px, 9.4vw, 170px); line-height: .86; min-width: 4.1ch; }
+#gap { font-size: clamp(20px, 1.8vw, 30px); font-weight: 600; min-height: 1.3em; }
+#gap.behind { color: #ffab84; }
+#curve { display: block; width: clamp(100px, 10vw, 180px); height: auto; }
+#keys { position: absolute; bottom: 8px; width: 100%; display: flex; justify-content: center; gap: 24px; font-size: 16px; color: var(--mist); }
+kbd { font: inherit; font-weight: 600; color: var(--foam); margin-right: 5px; }
+
+dialog { margin: auto; border: 0; border-radius: 6px; padding: 26px 30px; background: var(--deep); color: var(--foam); }
+dialog::backdrop { background: rgb(12 42 51 / .5); }
+dialog h2 { font-size: 32px; margin-bottom: 16px; }
+#summary { position: fixed; inset: auto auto 0 0; width: min(620px, 100%); padding: 34px 40px 38px; background: var(--deep); display: none; }
+[data-screen=summary] #summary { display: block; }
+#summary h2 { font-size: 26px; color: var(--mist); font-weight: 500; }
+#summary-main { font-size: 104px; line-height: 1; font-weight: 600; }
+#summary-stats { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 16px 0; }
+#summary-stats dt { color: var(--mist); font-size: 18px; }
+#summary-stats dd { margin: 0; font-size: 32px; font-weight: 600; line-height: 1.1; }
+#summary-note { margin-bottom: 20px; font-size: 22px; }
+#summary-note:empty { display: none; }

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Longwater</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/lib/three/build/three.module.js","three/addons/":"/lib/three/examples/jsm/"}}</script>
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body data-screen="menu">
+  <canvas id="view"></canvas>
+
+  <main id="menu">
+    <h1>Longwater</h1>
+
+    <section aria-labelledby="rower-title">
+      <h2 id="rower-title">Rower</h2>
+      <p id="rower-status" role="status">Not connected</p>
+      <div class="row">
+        <button id="connect" class="strong">Connect PM5</button>
+        <button id="demo">Use demo rower</button>
+        <button id="disconnect" hidden>Disconnect</button>
+      </div>
+      <div id="picker" hidden>
+        <p>On the monitor's main menu, choose <b>Connect</b>. On older firmware, choose <b>More Options</b>, then <b>Turn Wireless On</b>. It will appear here.</p>
+        <ul id="devices"></ul>
+        <button id="cancel-search">Stop searching</button>
+      </div>
+    </section>
+
+    <fieldset id="goals"><legend>Row</legend></fieldset>
+    <fieldset id="regions"><legend>Start from</legend></fieldset>
+    <fieldset id="rivals">
+      <legend>Alongside</legend>
+      <label><input type="radio" name="rival" value="none"><span>Nobody</span></label>
+      <label><input type="radio" name="rival" value="pace" checked><span>Pace boat</span></label>
+      <label><input type="radio" name="rival" value="best"><span id="best-label">Your best</span></label>
+      <div id="pace-control">
+        <button id="pace-slower" aria-label="Slower pace boat">−</button>
+        <output id="pace-value">2:10</output><small>/500 m</small>
+        <button id="pace-faster" aria-label="Faster pace boat">+</button>
+      </div>
+    </fieldset>
+
+    <button id="start" class="go" disabled>Start rowing</button>
+    <p id="start-hint">Connect your PM5 or use the demo rower first.</p>
+    <section id="history" hidden><h2>Recent rows</h2><table><tbody id="history-rows"></tbody></table></section>
+  </main>
+
+  <div id="hud">
+    <div id="track" hidden><div id="track-fill"></div><i id="track-rival"></i><i id="track-you"></i></div>
+    <p id="region-toast"></p>
+    <p id="notice" role="status"></p>
+    <div id="readouts">
+      <div class="side">
+        <div><output id="r-distance">0</output><small id="r-distance-label">metres</small></div>
+        <div><output id="r-time">0:00</output><small id="r-time-label">time</small></div>
+      </div>
+      <div id="split"><output id="r-pace">–:––</output><small>/500 m</small><p id="gap"></p></div>
+      <div class="side">
+        <div><output id="r-rate">0</output><small>strokes/min</small></div>
+        <div><output id="r-watts">0</output><small>watts</small></div>
+        <div id="hr"><output id="r-heart">0</output><small>heart rate</small></div>
+        <div id="force"><canvas id="curve" width="440" height="150"></canvas><small>drive force</small></div>
+      </div>
+    </div>
+    <p id="keys"><span id="demo-keys"><kbd>↑</kbd><kbd>↓</kbd> demo effort</span><span><kbd>C</kbd> camera</span><span><kbd>M</kbd> sound</span><span><kbd>F</kbd> full screen</span><span><kbd>Esc</kbd> end</span></p>
+  </div>
+
+  <dialog id="end">
+    <h2>End this row?</h2>
+    <div class="row"><button id="keep" class="strong">Keep rowing</button><button id="finish">End row</button></div>
+  </dialog>
+
+  <section id="summary" aria-labelledby="summary-title">
+    <h2 id="summary-title"></h2>
+    <p id="summary-main"></p>
+    <dl id="summary-stats"></dl>
+    <p id="summary-note"></p>
+    <div class="row"><button id="again" class="strong">Row it again</button><button id="to-menu">Back to menu</button></div>
+  </section>
+</body>
+</html>
