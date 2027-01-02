@@ -1,22 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Water } from 'three/addons/objects/Water.js';
-import { REGION_LENGTH, centre, fbm, halfWidth, height, lerp, noise, place, random, sceneryAt, slope, smooth } from './course.js';
+import { course, fbm, lerp, noise, place, random, smooth } from './course.js';
+import { at, buildLandmark, buildSkyline, cabin, flat, paint } from './landmarks.js';
 
 const CHUNK = 100, ROWS = 20, AHEAD = 11, BEHIND = 4;
-const SIDE = [0, 9, 15, 18, 20, 22, 24, 26, 29, 33, 38, 45, 54, 65, 80, 100, 125, 155, 195, 250, 330, 440, 600, 820];
-const COLUMNS = [...SIDE.slice(1).map((u) => -u).reverse(), ...SIDE];
-
-const paint = (geometry, color) => {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  g.deleteAttribute('uv');
-  return g;
-};
-const at = (g, x, y, z) => g.translate(x, y, z);
-const flat = (extra) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...extra });
+// Columns of ground, as metres from the water's edge; the riverbed is added per row.
+const LAND = [0.8, 2.5, 5, 9, 15, 23, 32, 34, 41, 43, 54, 68, 88, 115, 150, 195, 255, 340, 470, 620, 820], FAR = 43;
+function acrossRow(q) {
+  const side = (sign) => {
+    const edge = course.bank(q, sign), spare = Math.max(1, course.reach(q, sign) - edge - FAR), squeeze = Math.min(1, spare / (LAND.at(-1) - FAR));
+    return [edge * 0.55, edge - 8, edge - 3, edge - 0.5, ...LAND.map((d) => edge + (d <= FAR ? d : FAR + (d - FAR) * squeeze))].map((u) => u * sign);
+  };
+  return [...side(-1).reverse(), 0, ...side(1)];
+}
 
 // Leaves are white so the per-instance colour tints them; trunks stay dark enough to read as wood.
 const props = {
@@ -41,30 +38,6 @@ const props = {
     paint(at(new THREE.ConeGeometry(0.05, 1.3 + (i % 3) * 0.35, 3).rotateX(((i % 4) - 1.5) * 0.09), Math.cos(i * 2.4) * 0.4, 0.6, Math.sin(i * 2.4) * 0.4), 0xffffff))),
 };
 const KINDS = ['conifer', 'broadleaf', 'cactus', 'rock'];
-
-function cabin() {
-  const roof = new THREE.CylinderGeometry(0.01, 3.4, 2.1, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.25);
-  const body = mergeGeometries([
-    paint(at(new THREE.BoxGeometry(4, 2.6, 5), 0, 1.3, 0), 0x9c4634),
-    paint(at(roof, 0, 3.6, 0), 0x3b4148),
-    paint(at(new THREE.BoxGeometry(0.6, 1.6, 0.6), 1, 4.1, -1), 0x8a8279),
-    paint(at(new THREE.BoxGeometry(2.2, 0.16, 9), 0, 0.02, 6.5), 0x8f745a)]);
-  const panes = mergeGeometries([[-1.1], [1.1]].map(([x]) => at(new THREE.BoxGeometry(0.8, 0.9, 0.08), x, 1.5, 2.5).toNonIndexed()));
-  return [body, panes];
-}
-
-function bridge(width) {
-  const parts = [];
-  for (let i = 0; i < 16; i++) {
-    const x0 = lerp(-width, width, i / 16), x1 = lerp(-width, width, (i + 1) / 16);
-    const y = (x) => 5.2 + 3.2 * (1 - (x / width) ** 2);
-    const g = new THREE.BoxGeometry(Math.hypot(x1 - x0, y(x1) - y(x0)) + 0.1, 0.5, 3.6).rotateZ(Math.atan2(y(x1) - y(x0), x1 - x0));
-    parts.push(paint(at(g, (x0 + x1) / 2, (y(x0) + y(x1)) / 2, 0), 0xa59a8b));
-    for (const z of [-1.7, 1.7]) parts.push(paint(at(new THREE.BoxGeometry(0.16, 1.1, 0.16), x0, y(x0) + 0.75, z), 0x7b7167));
-  }
-  for (const x of [-width * 0.62, width * 0.62]) parts.push(paint(at(new THREE.BoxGeometry(1.8, 11, 4), x, 1, 0), 0x948a7d));
-  return mergeGeometries(parts);
-}
 
 function waterNormals() {
   // Sum of sines with whole-number frequencies, so the texture tiles seamlessly.
@@ -119,8 +92,8 @@ const skyShader = {
 };
 
 export class World {
-  #chunks = new Map(); #time = 0; #frame = 0; #reflect;
-  halfRateReflections = false;
+  #chunks = new Map(); #time = 0; #frame = 0; #chunk = 0; #reflect;
+  halfRateReflections = false; buildMs = 0;
 
   constructor(scene) {
     this.scene = scene;
@@ -141,13 +114,21 @@ export class World {
     this.water.rotation.x = -Math.PI / 2;
     this.water.material.uniforms.size.value = 7;
     this.#reflect = this.water.onBeforeRender;
-    this.water.onBeforeRender = (...args) => { if (!this.halfRateReflections || this.#frame % 2) this.#reflect.apply(this.water, args); };
+    this.water.onBeforeRender = (...args) => {
+      if (this.halfRateReflections && this.#frame % 2 === 0) return;
+      // Distant trees are a few pixels in the water, so leave them out of the reflection.
+      const far = [];
+      for (const [index, group] of this.#chunks) if (index > this.#chunk + 4 || index < this.#chunk - 1) for (const o of group.children) if (o.isInstancedMesh) { o.visible = false; far.push(o); }
+      this.#reflect.apply(this.water, args);
+      for (const o of far) o.visible = true;
+    };
     scene.add(this.water);
 
     this.geometry = Object.fromEntries(Object.entries(props).map(([k, make]) => [k, make()]));
     this.propMaterial = flat(); this.groundMaterial = flat({ flatShading: false });
     [this.cabinBody, this.cabinPanes] = cabin();
     this.paneMaterial = new THREE.MeshBasicMaterial({ color: 0xffcf7a });
+    this.lightMaterial = new THREE.MeshBasicMaterial({ color: 0xfff1cf, fog: false });
 
     const wing = new THREE.BufferGeometry();
     wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -0.15, 0, 0, 0.2, 0.9, 0, 0.12], 3));
@@ -164,28 +145,32 @@ export class World {
 
   #buildChunk(index) {
     const group = new THREE.Group(), q0 = index * CHUNK, rng = random(index * 7919 + 13);
-    const positions = [], normals = [], colors = [], indices = [], cols = COLUMNS.length;
+    const positions = [], normals = [], colors = [], indices = [], cols = (LAND.length + 4) * 2 + 1;
     // One extra row at each end lets neighbouring chunks agree on normals, so no seams show.
     const step = CHUNK / ROWS, grid = [];
     for (let row = -1; row <= ROWS + 1; row++) {
-      const q = q0 + row * step, r = sceneryAt(q);
-      grid.push({ q, r, cx: centre(q), line: COLUMNS.map((u) => height(q, u, r)) });
+      const q = q0 + row * step, r = course.scenery(q), across = acrossRow(q);
+      grid.push({ q, r, across, heading: course.heading(q), points: across.map((u) => course.point(q, u)), line: across.map((u) => course.height(q, u, r)) });
     }
     for (let row = 0; row <= ROWS; row++) {
-      const { q, r, cx, line } = grid[row + 1], hw = halfWidth(q), before = grid[row], after = grid[row + 2];
-      COLUMNS.forEach((u, i) => {
-        const y = line[i], d = Math.abs(u) - hw, x = cx + u;
-        positions.push(x, y, -q);
-        const l = Math.max(0, i - 1), m = Math.min(cols - 1, i + 1), across = (line[m] - line[l]) / (COLUMNS[m] - COLUMNS[l]);
-        const along = (after.line[i] - before.line[i] - across * (after.cx - before.cx)) / (2 * step), n = Math.hypot(across, 1, along);
-        normals.push(-across / n, 1 / n, along / n);
-        const j = Math.min(cols - 2, i), steep = Math.abs(line[j + 1] - line[j]) / (COLUMNS[j + 1] - COLUMNS[j]);
-        const toHigh = smooth((y - 6) / 45), toRock = smooth((steep - 0.62) / 0.4), shore = 1 - smooth((d - 0.5) / 4);
+      const { q, r, across, points, line } = grid[row + 1], before = grid[row], after = grid[row + 2];
+      across.forEach((u, i) => {
+        const y = line[i], { x, z } = points[i], d = Math.abs(u) - course.bank(q, Math.sign(u) || 1);
+        positions.push(x, y, z);
+        const l = Math.max(0, i - 1), m = Math.min(cols - 1, i + 1);
+        // Normal from the slope across the river and the slope along it.
+        const ax = points[m].x - points[l].x, ay = line[m] - line[l], az = points[m].z - points[l].z;
+        const bx = after.points[i].x - before.points[i].x, by = after.line[i] - before.line[i], bz = after.points[i].z - before.points[i].z;
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const n = Math.hypot(nx, ny, nz) * (ny < 0 ? -1 : 1) || 1;
+        normals.push(nx / n, ny / n, nz / n);
+        const j = Math.min(cols - 2, i), steep = Math.abs(line[j + 1] - line[j]) / Math.max(0.5, across[j + 1] - across[j]);
+        const toHigh = smooth((y - 6) / 45), toRock = smooth((steep - 0.62) / 0.4) * (course.road ? 0.5 : 1), road = course.road && d > 33.5 && d < 41.5, shore = 1 - smooth((d - 0.5) / 4);
         const snow = r.snow * smooth((y - lerp(150, 0, smooth((r.snow - 0.5) * 2))) / 40) * (1 - toRock * 0.7);
         const tone = 0.88 + 0.24 * noise(x / 7, q / 7);
         for (let c = 0; c < 3; c++) {
           let v = lerp(lerp(r.ground[c], r.high[c], toHigh), r.rock[c], toRock);
           v = lerp(lerp(v, 0.82, snow), r.shore[c], shore) * tone;
+          if (road) v = 0.13;
           colors.push(d < -1 ? v * 0.4 : v);
         }
         if (row < ROWS && i < cols - 1) { const a = row * cols + i, b = a + cols; indices.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -200,22 +185,24 @@ export class World {
 
     const spots = { conifer: [], broadleaf: [], cactus: [], rock: [], reeds: [] };
     const color = (a, b, t, k) => new THREE.Color(lerp(a[0], b[0], t) * k, lerp(a[1], b[1], t) * k, lerp(a[2], b[2], t) * k);
-    const count = Math.round(sceneryAt(q0).density);
+    const count = Math.round(course.scenery(q0).density);
     for (let i = 0; i < count; i++) {
-      const q = q0 + rng() * CHUNK, r = sceneryAt(q), sign = rng() < 0.5 ? -1 : 1;
-      const u = sign * (halfWidth(q) + 4 + rng() ** 1.8 * 190), pick = rng(), size = rng(), tint = rng();
-      const y = height(q, u, r), steep = Math.abs(height(q, u + 2, r) - y) / 2;
+      const q = q0 + rng() * CHUNK, r = course.scenery(q), sign = rng() < 0.5 ? -1 : 1;
+      const u = sign * (course.bank(q, sign) + 4 + rng() ** 1.8 * 190), pick = rng(), size = rng(), tint = rng();
+      const y = course.height(q, u, r), steep = Math.abs(course.height(q, u + 2, r) - y) / 2;
+      if (Math.abs(u) > course.reach(q, sign) * 0.85 || course.isClear(q, u)) continue;
       if (steep > 0.95 || fbm(u / 40 + 80, q / 40) < 0.36) continue;
       let k = 0, total = r.trees[0];
       while (k < 3 && pick > total) total += r.trees[++k];
       const kind = KINDS[k], scale = kind === 'rock' ? 0.4 + size ** 3 * 2.6 : 0.75 + size * 0.95;
-      spots[kind].push({ x: centre(q) + u, y: y - 0.15, z: -q, scale, turn: tint * 6.28,
+      spots[kind].push({ ...course.point(q, u), y: y - 0.15, scale, turn: tint * 6.28,
         color: kind === 'rock' ? color(r.rock, r.rock, 0, 0.9 + tint * 0.3) : color(r.leafA, r.leafB, tint, 0.85 + size * 0.35) });
     }
     for (let i = 0; i < 16; i++) {
-      const q = q0 + rng() * CHUNK, r = sceneryAt(q), sign = rng() < 0.5 ? -1 : 1, n = rng();
+      const q = q0 + rng() * CHUNK, r = course.scenery(q), sign = rng() < 0.5 ? -1 : 1, n = rng();
+      if (course.isClear(q, sign * (course.bank(q, sign) + 2))) continue;
       if (r.snow > 0.8 || r.terrace > 0.5) continue;
-      for (let j = 0; j < 4; j++) spots.reeds.push({ x: centre(q + j) + sign * (halfWidth(q + j) - 0.4 + rng()), y: -0.2, z: -q - j, scale: 0.8 + n * 0.6, turn: rng() * 6, color: color(r.leafB, r.shore, 0.4, 0.9) });
+      for (let j = 0; j < 4; j++) spots.reeds.push({ ...course.point(q + j, sign * (course.bank(q + j, sign) - 0.4 + rng())), y: -0.2, scale: 0.8 + n * 0.6, turn: rng() * 6, color: color(r.leafB, r.shore, 0.4, 0.9) });
     }
     const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (const [kind, list] of Object.entries(spots)) {
@@ -229,22 +216,15 @@ export class World {
       group.add(mesh);
     }
 
-    if (rng() < 0.4) {
-      const q = q0 + rng() * CHUNK, r = sceneryAt(q), sign = rng() < 0.5 ? -1 : 1, u = sign * (halfWidth(q) + 7.5);
+    if (course.cabins && rng() < 0.4) {
+      const q = q0 + rng() * CHUNK, r = course.scenery(q), sign = rng() < 0.5 ? -1 : 1, u = sign * (course.bank(q, sign) + 7.5), p = course.point(q, u);
       const house = new THREE.Group();
       house.add(new THREE.Mesh(this.cabinBody, this.propMaterial), new THREE.Mesh(this.cabinPanes, this.paneMaterial));
-      house.position.set(centre(q) + u, Math.max(0.7, height(q, u, r)), -q);
-      house.rotation.y = -sign * Math.PI / 2 - Math.atan(slope(q));
+      house.position.set(p.x, Math.max(0.7, course.height(q, u, r)), p.z);
+      house.rotation.y = -sign * Math.PI / 2 + course.heading(q);
       group.add(house);
     }
-    // A bridge marks the way into each new region.
-    const border = Math.ceil(q0 / REGION_LENGTH) * REGION_LENGTH;
-    if (border < q0 + CHUNK) {
-      const mesh = new THREE.Mesh(bridge(halfWidth(border) + 9), this.propMaterial);
-      mesh.userData.own = true;
-      mesh.position.set(centre(border), 0, -border); mesh.rotation.y = -Math.atan(slope(border));
-      group.add(mesh);
-    }
+    for (const item of course.features(q0, q0 + CHUNK)) group.add(buildLandmark(item, course, { solid: this.propMaterial, pane: this.paneMaterial, lights: this.lightMaterial }));
     this.scene.add(group);
     this.#chunks.set(index, group);
     group.children[0].userData.own = true;
@@ -257,16 +237,33 @@ export class World {
     this.#chunks.delete(index);
   }
 
+  // Call after changing course, so everything is rebuilt for the new river.
+  reset() {
+    for (const i of [...this.#chunks.keys()]) this.#removeChunk(i);
+    if (this.skyline) { this.scene.remove(this.skyline); this.skyline.geometry.dispose(); this.skyline.material.map.dispose(); this.skyline.material.dispose(); this.skyline = null; }
+  }
+
+  #updateSkyline(q, r) {
+    const view = course.skyline(q);
+    if (!view) return;
+    if (!this.skyline) { this.skyline = buildSkyline(view.towers); this.skyline.frustumCulled = false; this.scene.add(this.skyline); }
+    this.skyline.visible = view.opacity > 0.01; this.skyline.material.opacity = view.opacity;
+    this.skyline.position.set(view.x, 0, view.z); this.skyline.rotation.y = view.turn;
+    this.skyline.material.color.setRGB(...r.horizon.map((v, i) => lerp(v, r.top[i], 0.35) * 1.9));
+  }
+
   update(dt, q, camera) {
     this.#time += dt; this.#frame++;
-    const now = Math.floor(q / CHUNK), first = this.#chunks.size === 0;
+    const now = this.#chunk = Math.floor(q / CHUNK), first = this.#chunks.size === 0;
     for (const i of [...this.#chunks.keys()]) if (i < now - BEHIND || i > now + AHEAD) this.#removeChunk(i);
     let missing = [];
     for (let i = now - BEHIND; i <= now + AHEAD; i++) if (!this.#chunks.has(i)) missing.push(i);
     if (!first && missing.length < 6) missing = missing.slice(0, 1); // one per frame while rowing, to avoid hitches
+    const began = performance.now();
     missing.forEach((i) => this.#buildChunk(i));
+    if (missing.length) this.buildMs = (performance.now() - began) / missing.length;
 
-    const r = sceneryAt(q), u = this.sky.material.uniforms;
+    const r = course.scenery(q), u = this.sky.material.uniforms;
     const az = r.azimuth * Math.PI / 180, el = r.elevation * Math.PI / 180;
     u.sunDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     u.top.value.setRGB(...r.top); u.horizon.value.setRGB(...r.horizon); u.sunColor.value.setRGB(...r.sun);
@@ -277,6 +274,8 @@ export class World {
     this.sun.target.position.copy(camera.position); this.sun.position.copy(camera.position).addScaledVector(u.sunDir.value, 100);
     this.hemisphere.color.setRGB(...r.horizon.map((v, i) => lerp(v, r.top[i], 0.35)));
     this.hemisphere.groundColor.setRGB(...r.ground.map((v) => v * 0.6)); this.hemisphere.intensity = r.ambient * 1.4;
+
+    this.lightMaterial.visible = r.night > 0.25; this.#updateSkyline(q, r);
 
     const w = this.water.material.uniforms;
     this.water.position.set(camera.position.x, 0, camera.position.z);

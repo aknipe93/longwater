@@ -1,5 +1,5 @@
 // Drives the real app and saves screenshots. Parts are independent and can run side by side:
-//   npm run smoke -- regions | race | bluetooth | logbook | export
+//   npm run smoke -- regions | race | bluetooth | logbook | export | schuylkill
 // `readme` retakes the pictures in docs/ that the README shows.
 process.env.LONGWATER_SMOKE = '1';
 const { app } = require('electron');
@@ -9,7 +9,7 @@ const path = require('node:path');
 app.setPath('userData', mkdtempSync(path.join(os.tmpdir(), 'longwater-smoke-'))); // never touch real history
 const { connectExport, connectLogbook, createWindow, keyring } = require('../main.cjs');
 
-const part = process.argv.find((a) => ['regions', 'race', 'bluetooth', 'readme', 'logbook', 'export'].includes(a));
+const part = process.argv.find((a) => ['regions', 'race', 'bluetooth', 'readme', 'logbook', 'export', 'schuylkill'].includes(a));
 const out = path.join(__dirname, '..', 'screenshots'); mkdirSync(out, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let errors = 0;
@@ -67,6 +67,8 @@ app.whenReady().then(async () => {
     const photo = async (name) => writeFileSync(path.join(docs, `${name}.jpg`), (await win.webContents.capturePage()).toJPEG(85));
     await click('demo'); await wait(500); await photo('menu');
     await run(`document.getElementById('region-toast').style.display = 'none'`);
+    await pick('course', 1); await pick('region', 0); await pick('goal', 3); await click('start'); await wait(600); await speedUp(72); await wait(5400); await photo('boathouse-row');
+    await run(`document.getElementById('finish').click(); document.getElementById('to-menu').click()`); await pick('course', 0);
     for (const [region, name, camera] of [[0, 'willow-reach', 0], [1, 'pinefall-fjord', 0], [2, 'ember-valley', 0], [3, 'redwall-canyon', 0], [4, 'northlight', 0], [2, 'side-view', 1]]) {
       await pick('region', region); await pick('goal', 3); await click('start'); await run(`longwater.setCamera(${camera})`);
       await wait(600); await speedUp(30); await wait(4500); await photo(name);
@@ -85,6 +87,16 @@ app.whenReady().then(async () => {
     await click('to-menu');
     console.log('real row:', await row(true)); await shot('logbook-summary');
     console.log('received:', JSON.stringify(fake.results)); ok &&= fake.results.length === 1 && fake.results[0].distance === 500 && fake.results[0].workout_type === 'FixedDistanceSplits';
+  } else if (part === 'schuylkill') {
+    await click('demo'); await pick('course', 1); await wait(1200); await shot('schuylkill-menu');
+    ok = (await text('course-credit')).includes('OpenStreetMap');
+    // [start, seconds rowed, camera, name]
+    for (const [region, seconds, camera, name] of [[0, 30, 0, 'approach'], [0, 72, 0, 'row'], [0, 100, 5, 'row-side'], [0, 135, 0, 'row-end'], [0, 215, 0, 'museum'], [1, 8, 0, 'girard'], [3, 4, 0, 'strawberry']]) {
+      await pick('region', region); await pick('goal', 3); await click('start'); await run(`longwater.setCamera(${camera})`);
+      await wait(400); await speedUp(seconds); await wait(5400); await shot(`schuylkill-${name}`);
+      console.log(name, await text('region-toast'), 'fps', await run('longwater.stats.fps.toFixed(0)'), JSON.stringify(await run('longwater.quality')));
+      await run(`document.getElementById('finish').click(); document.getElementById('to-menu').click()`);
+    }
   } else if (part === 'export') {
     // The Logbook flag is off here, as it is by default.
     ok = await run(`document.getElementById('logbook').hidden`);
@@ -105,7 +117,7 @@ app.whenReady().then(async () => {
     // Prove the radio path works by counting any nearby Bluetooth LE devices.
     await run(`window.seen = 0; desktop.onBluetoothDevices((d) => { seen = Math.max(seen, d.length); }); navigator.bluetooth.requestDevice({ acceptAllDevices: true }).catch(() => {}); 0`);
     await wait(8000); console.log('any nearby devices:', await run('seen')); await run(`desktop.chooseBluetoothDevice('')`);
-  } else { console.log('Choose a part: regions, race, bluetooth, logbook, export or readme'); ok = false; }
+  } else { console.log('Choose a part: regions, race, bluetooth, logbook, export, schuylkill or readme'); ok = false; }
   console.log(part, ok && !errors ? 'PASS' : 'FAIL', 'errors', errors);
   app.exit(ok && !errors ? 0 : 1);
 }).catch((error) => { console.error(error); app.exit(1); });
