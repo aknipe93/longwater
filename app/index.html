@@ -44,7 +44,17 @@
 
     <button id="start" class="go" disabled>Start rowing</button>
     <p id="start-hint">Connect your PM5 or use the demo rower first.</p>
-    <section id="history" hidden><h2>Recent rows</h2><table><tbody id="history-rows"></tbody></table></section>
+    <section id="logbook" hidden aria-labelledby="logbook-title">
+      <h2 id="logbook-title">Concept2 Logbook</h2>
+      <p id="logbook-status" role="status"></p>
+      <div class="row">
+        <button id="logbook-sign-in" hidden>Sign in</button>
+        <button id="logbook-send" hidden>Send now</button>
+        <button id="logbook-setup">Set up</button>
+        <button id="logbook-sign-out" hidden>Sign out</button>
+      </div>
+    </section>
+    <section id="history" hidden><h2>Recent rows</h2><table><tbody id="history-rows"></tbody></table><button id="export-all">Export all rows</button><p id="export-status" role="status"></p></section>
   </main>
 
   <div id="hud">
@@ -72,12 +82,31 @@
     <div class="row"><button id="keep" class="strong">Keep rowing</button><button id="finish">End row</button></div>
   </dialog>
 
+  <dialog id="logbook-dialog" aria-labelledby="logbook-dialog-title">
+    <form id="logbook-form">
+      <h2 id="logbook-dialog-title">Set up Concept2 Logbook</h2>
+      <p>Register Longwater at <b id="logbook-portal"></b> while signed in to your Concept2 account there. Use this redirect address:</p>
+      <code id="logbook-redirect"></code>
+      <label>Client ID <input id="logbook-id" autocomplete="off" spellcheck="false"></label>
+      <label>Client secret <input id="logbook-secret" type="password" autocomplete="off"></label>
+      <p class="quiet">Encrypted and kept on this computer only.</p>
+      <label>Weight class
+        <select id="logbook-weight"><option value="">Choose…</option><option value="H">Heavyweight</option><option value="L">Lightweight</option></select>
+      </label>
+      <p class="quiet">Concept2 requires this. Lightweight is 75 kg / 165 lb or under for men, 61.5 kg / 135 lb or under for women.</p>
+      <p id="logbook-error" role="alert"></p>
+      <div class="row"><button class="strong">Save and sign in</button><button type="button" id="logbook-cancel">Cancel</button></div>
+    </form>
+  </dialog>
+
   <section id="summary" aria-labelledby="summary-title">
     <h2 id="summary-title"></h2>
     <p id="summary-main"></p>
     <dl id="summary-stats"></dl>
     <p id="summary-note"></p>
-    <div class="row"><button id="again" class="strong">Row it again</button><button id="to-menu">Back to menu</button></div>
+    <p id="summary-export" role="status"></p>
+    <p id="summary-logbook" role="status"></p>
+    <div class="row"><button id="again" class="strong">Row it again</button><button id="export-row">Export row</button><button id="to-menu">Back to menu</button></div>
   </section>
 </body>
 </html>

@@ -7,6 +7,7 @@ import { World } from './world.js';
 import { Boat, Puddles, StrokeAnimator } from './boat.js';
 import { Markers, goalName } from './markers.js';
 import { Sound } from './audio.js';
+import { localDay, toCsv } from './export.js';
 
 const $ = (id) => document.getElementById(id);
 const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -118,6 +119,7 @@ const changePace = (by) => { settings.pace = Math.min(200, Math.max(80, settings
 $('pace-slower').onclick = () => changePace(1); $('pace-faster').onclick = () => changePace(-1);
 
 function refreshMenu() {
+  $('export-status').textContent = '';
   const goal = GOALS[settings.goal], best = goal && bests()[goalKey(goal)];
   if (settings.rival === 'best' && !best) settings.rival = 'pace';
   const option = document.querySelector('[name=rival][value=best]');
@@ -130,10 +132,68 @@ function refreshMenu() {
   $('history').hidden = !rows.length;
   $('history-rows').replaceChildren(...rows.map((row) => {
     const tr = document.createElement('tr');
-    tr.append(...[new Date(row.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), `${Math.round(row.distance).toLocaleString('en')} m`, formatTime(row.elapsed, 1), formatPace(row.pace)]
+    tr.append(...[new Date(row.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), `${Math.floor(row.distance + 1e-6).toLocaleString('en')} m`, formatTime(row.elapsed, 1), formatPace(row.pace)]
       .map((text) => { const td = document.createElement('td'); td.textContent = text; return td; }));
     return tr;
   }));
+}
+
+// ---------- Export ----------
+async function exportRows(rows, name, status) {
+  const { file, error } = await desktop.exportCsv(name, toCsv(rows));
+  $(status).textContent = error ? `Could not save the file: ${error}` : file ? `Saved to ${file}` : '';
+}
+$('export-all').onclick = () => exportRows(load('longwater.rows', []), `longwater-rows-${localDay(Date.now())}.csv`, 'export-status');
+$('export-row').onclick = () => exportRows([lastRow], `longwater-row-${localDay(lastRow.date)}.csv`, 'summary-export');
+
+// ---------- Concept2 Logbook (feature flag, see main.cjs) ----------
+let signingIn = false;
+function showLogbook(book) {
+  $('logbook').hidden = !book.enabled;
+  if (!book.enabled) return;
+  const place = book.server === 'test' ? 'Concept2’s test server' : 'your Logbook';
+  const waiting = book.waiting ? `${book.waiting} ${book.waiting === 1 ? 'row' : 'rows'} waiting to send. ` : '';
+  $('logbook-status').textContent = signingIn ? 'Finish signing in using your browser.'
+    : waiting + (book.error || (book.signedIn ? `Signed in. Rows go to ${place} when you finish.` : book.configured ? 'Signed out. Rows are not being sent.' : 'Not set up. Rows stay on this computer.'));
+  $('logbook-sign-in').hidden = signingIn || !book.configured || book.signedIn;
+  $('logbook-send').hidden = signingIn || !book.signedIn || !book.waiting;
+  $('logbook-sign-out').hidden = signingIn || !book.signedIn;
+  $('logbook-setup').textContent = signingIn ? 'Cancel' : book.configured ? 'Change setup' : 'Set up';
+  $('logbook-redirect').textContent = book.redirectUri;
+  $('logbook-portal').textContent = `${book.server === 'test' ? 'log-dev' : 'log'}.concept2.com/developers/keys`;
+  $('logbook-id').placeholder = $('logbook-secret').placeholder = book.configured ? 'Saved. Leave blank to keep.' : '';
+  if (!$('logbook-dialog').open) $('logbook-weight').value = book.weightClass;
+}
+const refreshLogbook = async (action = 'status') => showLogbook(await desktop.logbook(action));
+async function signIn() {
+  signingIn = true; refreshLogbook();
+  const book = await desktop.logbook('sign-in');
+  signingIn = false; showLogbook(book);
+}
+$('logbook-sign-in').onclick = signIn;
+$('logbook-send').onclick = () => refreshLogbook('flush');
+$('logbook-sign-out').onclick = () => refreshLogbook('sign-out');
+$('logbook-setup').onclick = () => { if (signingIn) desktop.logbook('cancel-sign-in'); else { $('logbook-error').textContent = ''; $('logbook-dialog').showModal(); } };
+$('logbook-cancel').onclick = () => $('logbook-dialog').close();
+$('logbook-dialog').onclose = () => { $('logbook-id').value = $('logbook-secret').value = ''; };
+$('logbook-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const book = await desktop.logbook('configure', { clientId: $('logbook-id').value, clientSecret: $('logbook-secret').value, weightClass: $('logbook-weight').value });
+  if (book.error) { $('logbook-error').textContent = book.error; return; }
+  $('logbook-dialog').close();
+  if (book.signedIn) showLogbook(book); else signIn();
+};
+
+async function sendToLogbook(row) {
+  const finishedSession = session, say = (text) => { if (session === finishedSession) $('summary-logbook').textContent = text; };
+  if (!(await desktop.logbook('status')).signedIn) return;
+  say('Sending to your Concept2 Logbook…');
+  const book = await desktop.logbook('upload', row);
+  say({
+    sent: book.server === 'test' ? 'Sent to Concept2’s test server. It is not in your real Logbook.' : 'Sent to your Concept2 Logbook.',
+    short: 'Under 100 m, so not sent to your Logbook.',
+    waiting: `Not sent yet. It is saved and will be tried again. ${book.error}`,
+  }[book.outcome] ?? book.error);
 }
 
 // ---------- A row ----------
@@ -154,28 +214,31 @@ function finish() {
   const demo = source instanceof Simulator, { goal, elapsed, distance, averagePace: pace, averageRate: rate, finished } = session;
   const gap = session.rival && distance - session.rivalDistance();
   const notes = [];
+  const row = { date: session.endedAt, goal: goalKey(goal), elapsed, distance, pace, rate, heartRate: session.averageHeartRate, dragFactor: telemetry().dragFactor };
   if (session.rival) notes.push(`${Math.abs(Math.round(gap))} m ${gap >= 0 ? 'ahead of' : 'behind'} ${session.rival.type === 'best' ? 'your previous best' : 'the pace boat'}.`);
   if (demo) notes.push('Demo rows are not saved.');
   else {
-    save('longwater.rows', [{ date: Date.now(), goal: goalKey(goal), elapsed, distance, pace, rate }, ...load('longwater.rows', [])].slice(0, 200));
+    save('longwater.rows', [row, ...load('longwater.rows', [])].slice(0, 200));
     const all = bests(), key = goalKey(goal);
     if (goal && finished && (!all[key] || pace < all[key].pace)) {
       if (all[key]) notes.unshift('New best.');
       save('longwater.bests', { ...all, [key]: { pace, samples: session.samples } });
     }
   }
+  $('summary-export').textContent = $('summary-logbook').textContent = ''; $('export-row').hidden = demo;
+  if (!demo) sendToLogbook({ ...row, endedAt: row.date, goalType: goal?.type ?? null, finished });
   const timed = goal?.type === 'distance' && finished;
   $('summary-title').textContent = goal ? `${goalName(goal)}${finished ? '' : ', ended early'}` : 'Row complete';
-  $('summary-main').textContent = timed ? formatTime(elapsed, 1) : `${Math.round(distance).toLocaleString('en')} m`;
-  const stats = [timed ? ['Distance', `${Math.round(distance).toLocaleString('en')} m`] : ['Time', formatTime(elapsed, 1)], ['Average split', formatPace(pace)], ['Average rate', `${rate.toFixed(0)} spm`], ['Average power', `${paceToWatts(pace).toFixed(0)} W`]];
+  $('summary-main').textContent = timed ? formatTime(elapsed, 1) : `${Math.floor(distance + 1e-6).toLocaleString('en')} m`;
+  const stats = [timed ? ['Distance', `${Math.floor(distance + 1e-6).toLocaleString('en')} m`] : ['Time', formatTime(elapsed, 1)], ['Average split', formatPace(pace)], ['Average rate', `${rate.toFixed(0)} spm`], ['Average power', `${paceToWatts(pace).toFixed(0)} W`]];
   $('summary-stats').replaceChildren(...stats.map(([k, v]) => { const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; div.append(dt, dd); return div; }));
   $('summary-note').textContent = notes.join(' ');
-  lastRow = { distance: follower.position }; show('summary');
+  lastRow = row; show('summary');
 }
 
 function toMenu() {
   session = null; lastRow = null; markers?.dispose(); markers = null; follower = new DistanceFollower(); start = regionStart(settings.region);
-  refreshMenu(); refreshRower(); show('menu');
+  refreshMenu(); refreshRower(); refreshLogbook(); show('menu');
 }
 $('start').onclick = begin; $('to-menu').onclick = toMenu; $('finish').onclick = finish; $('keep').onclick = () => $('end').close();
 $('again').onclick = () => { if (source?.status === 'connected') begin(); else toMenu(); };
@@ -303,6 +366,6 @@ renderer.setAnimationLoop((now) => {
   frame(Math.min(ms / 1000, 0.1));
 });
 
-start = regionStart(settings.region); refreshMenu(); refreshRower();
+start = regionStart(settings.region); refreshMenu(); refreshRower(); refreshLogbook();
 // Handle used by scripts/smoke.cjs.
-window.longwater = { get source() { return source; }, get session() { return session; }, stats, renderer, setCamera: (i) => { cameraIndex = i; }, get quality() { return { ratio: ratios[ratioIndex], halfRate: world.halfRateReflections }; } };
+window.longwater = { use, get source() { return source; }, get session() { return session; }, stats, renderer, setCamera: (i) => { cameraIndex = i; }, get quality() { return { ratio: ratios[ratioIndex], halfRate: world.halfRateReflections }; } };
