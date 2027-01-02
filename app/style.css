@@ -76,4 +76,15 @@ dialog h2 { font-size: 32px; margin-bottom: 16px; }
 #summary-stats dt { color: var(--mist); font-size: 18px; }
 #summary-stats dd { margin: 0; font-size: 32px; font-weight: 600; line-height: 1.1; }
 #summary-note { margin-bottom: 20px; font-size: 22px; }
-#summary-note:empty { display: none; }
+#summary-note:empty, #summary-export:empty, #summary-logbook:empty, #export-status:empty, #logbook-error:empty { display: none; }
+#history button { margin: 12px 0 6px; }
+#summary-export, #export-status { overflow-wrap: anywhere; }
+#summary-export, #summary-logbook { margin: -12px 0 20px; color: var(--mist); }
+#logbook-status { margin-bottom: 10px; }
+#logbook-form { width: 430px; display: grid; gap: 12px; }
+#logbook-form h2 { margin: 0; }
+#logbook-form label { display: grid; gap: 4px; }
+#logbook-form input, #logbook-form select { font: inherit; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: var(--foam); color: var(--deep); }
+#logbook-form code { user-select: all; padding: 8px 10px; border-radius: 4px; background: var(--deep-2); font-size: 17px; }
+.quiet { color: var(--mist); font-size: 17px; margin-top: -6px; }
+#logbook-error { color: #ffab84; }

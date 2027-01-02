@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, net, powerSaveBlocker, protocol } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, powerSaveBlocker, protocol, safeStorage, shell } = require('electron');
 const { createHash } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { Logbook } = require('./logbook.cjs');
 
 // Web Bluetooth is still behind this switch on Linux.
 app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -62,10 +63,56 @@ ipcMain.on('keep-awake', (_event, on) => {
   if (!on && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
 });
 
+// Encrypts with the desktop keyring. Electron's 'basic_text' fallback is not real protection, so refuse it.
+const keyring = {
+  available: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+  encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
+  decrypt: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
+};
+
+// Feature flag: Logbook upload is off unless LONGWATER_LOGBOOK is 'test' or 'live'. While off, nothing is read or sent.
+function connectLogbook(server = process.env.LONGWATER_LOGBOOK, options = {}) {
+  if (server !== 'test' && server !== 'live') {
+    ipcMain.handle('logbook-status', () => ({ enabled: false }));
+    return null;
+  }
+  const logbook = new Logbook({
+    server, file: path.join(app.getPath('userData'), `logbook-${server}.json`), crypt: keyring,
+    openExternal: (url) => shell.openExternal(url), ...options,
+  });
+  const actions = {
+    status: () => {}, configure: (setup) => logbook.configure(setup), 'sign-in': () => logbook.signIn(),
+    'cancel-sign-in': () => logbook.cancelSignIn(), 'sign-out': () => logbook.signOut(), flush: () => logbook.flush(), upload: (row) => logbook.upload(row),
+  };
+  for (const [name, action] of Object.entries(actions)) {
+    ipcMain.handle(`logbook-${name}`, async (_event, argument) => {
+      try { const result = await action(argument); return { enabled: true, ...logbook.status(), ...result }; } catch (error) { return { enabled: true, ...logbook.status(), error: error.message }; }
+    });
+  }
+  return logbook;
+}
+
+// The person picks where the file goes. Returns its path, or null if they cancelled.
+function connectExport(choosePath = async (name) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  return canceled ? null : filePath;
+}) {
+  ipcMain.handle('export-csv', async (_event, { name, text }) => {
+    try {
+      const file = await choosePath(path.basename(name));
+      if (file) writeFileSync(file, text);
+      return { file };
+    } catch (error) { return { error: error.message }; }
+  });
+}
+
 app.whenReady().then(() => {
   protocol.handle('app', serve);
-  if (!process.env.LONGWATER_SMOKE) createWindow();
+  if (process.env.LONGWATER_SMOKE) return; // scripts/smoke.cjs sets up its own
+  connectExport();
+  connectLogbook()?.flush();
+  createWindow();
 });
 app.on('window-all-closed', () => app.quit());
 
-module.exports = { createWindow };
+module.exports = { connectExport, connectLogbook, createWindow, keyring };

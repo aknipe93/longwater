@@ -13,7 +13,7 @@ export function distanceAt(samples, t) {
 // One row, measured from wherever the monitor's counters were when it began.
 export class Session {
   elapsed = 0; distance = 0; samples = [[0, 0]]; finished = false;
-  #offsetT; #offsetD; #lastT; #lastD; #rateSum = 0; #rateTime = 0;
+  #offsetT; #offsetD; #lastT; #lastD; #rateSum = 0; #rateTime = 0; #heartSum = 0; #heartTime = 0;
 
   // goal: null | {type: 'distance', value: metres} | {type: 'time', value: seconds}
   // rival: null | {type: 'pace', pace} | {type: 'best', samples}
@@ -22,13 +22,14 @@ export class Session {
   get started() { return this.distance > 0; }
   get averagePace() { return this.distance > 0 ? (this.elapsed / this.distance) * 500 : 0; }
   get averageRate() { return this.#rateTime ? this.#rateSum / this.#rateTime : 0; }
+  get averageHeartRate() { return this.#heartTime ? this.#heartSum / this.#heartTime : 0; }
   get progress() {
     if (!this.goal) return 0;
     return Math.min(1, (this.goal.type === 'distance' ? this.distance : this.elapsed) / this.goal.value);
   }
 
   // Call for each general status packet: elapsed and distance always arrive together there.
-  update({ elapsed, distance, rate }) {
+  update({ elapsed, distance, rate, heartRate }) {
     if (this.finished) return;
     if (this.#lastT === undefined) {
       this.#offsetT = -elapsed; this.#offsetD = -distance;
@@ -52,6 +53,8 @@ export class Session {
       }
     }
     if (rate > 0) { this.#rateSum += rate * (t - this.elapsed); this.#rateTime += t - this.elapsed; }
+    if (heartRate > 0) { this.#heartSum += heartRate * (t - this.elapsed); this.#heartTime += t - this.elapsed; }
+    if (t > this.elapsed) this.endedAt = Date.now();
     this.elapsed = t; this.distance = d;
     if (this.finished || t - this.samples.at(-1)[0] >= 1) this.samples.push([+t.toFixed(2), +d.toFixed(1)]);
   }

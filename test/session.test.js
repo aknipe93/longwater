@@ -6,7 +6,8 @@ test('measures from the monitor reading at the start', () => {
   const s = new Session(null, null);
   s.update({ elapsed: 100, distance: 400, rate: 0 });
   assert.equal(s.started, false);
-  s.update({ elapsed: 110, distance: 440, rate: 20 });
+  s.update({ elapsed: 110, distance: 440, rate: 20, heartRate: 140 });
+  assert.equal(s.averageHeartRate, 140); assert.ok(Date.now() - s.endedAt < 1000);
   assert.equal(s.distance, 40); assert.equal(s.elapsed, 10); assert.equal(s.averagePace, 125);
 });
 

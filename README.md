@@ -26,6 +26,30 @@ You do not need to set a workout on the monitor; *Just Row* is fine. **Use demo 
 
 Finished distance and timed rows set your best, which you can then race. History stays on this computer.
 
+## Log your meters
+
+**Export row** on the summary screen, or **Export all rows** in the menu, saves a CSV with the date, distance, time, pace, stroke rate, heart rate and drag factor.
+
+The Concept2 Logbook has no file upload, so type those details into its [Log page](https://log.concept2.com). To avoid typing, log the row from the PM5 itself with ErgData or a USB stick and Concept2 Utility. Use one method per row, or the meters may count twice.
+
+### Automatic upload (off by default)
+
+Longwater can also send rows to the Logbook as you finish them. This is behind a feature flag, `LONGWATER_LOGBOOK`, until Concept2 approves it. Concept2 requires apps that upload to start on their **test server**, which is separate from your real Logbook and is sometimes wiped.
+
+1. Create an account on [log-dev.concept2.com](https://log-dev.concept2.com) and register an app at [log-dev.concept2.com/developers/keys](https://log-dev.concept2.com/developers/keys). Use `http://localhost:47823/callback` as its redirect address.
+2. Start the game with `LONGWATER_LOGBOOK=test npm start`. In the menu, under **Concept2 Logbook**, choose **Set up** and enter the client ID, client secret and your weight class. Your browser opens so you can sign in.
+3. Row. When it works, email ranking@concept2.com and ask for approval to use the live Logbook.
+4. Once approved, register the app at [log.concept2.com/developers/keys](https://log.concept2.com/developers/keys), start the game with the command below, and set up again with the live ID and secret.
+
+```bash
+LONGWATER_LOGBOOK=live npm start
+```
+
+- Rows of 100 m or more are sent, including ones you end early. Demo rows never are.
+- If sending fails, the row is saved and tried again the next time you finish a row, start the game or press **Send now**.
+- Do not also sync the same row from ErgData or a USB stick. Concept2 only spots a duplicate when date, time and distance all match.
+- The client secret and sign-in are encrypted with your system keyring, outside this folder. Never commit them.
+
 ## Screenshots
 
 Taken with the demo rower.
@@ -49,7 +73,9 @@ Taken with the demo rower.
 | `app/js/pm5.js` | Bluetooth connection and packet decoding |
 | `app/js/simulator.js` | Demo rower; emits the same packets as a PM5 |
 | `app/js/session.js` | Timing, finish, rivals, motion smoothing |
+| `app/js/export.js` | CSV export |
+| `logbook.cjs` | Concept2 Logbook sign-in, saved rows and upload (behind the flag) |
 | `app/js/course.js` | River shape and the five regions; edit `REGIONS` to restyle or add one |
 | `app/js/world.js`, `boat.js`, `markers.js` | 3D scenery, boat and rower, buoys and boards |
 
-Tests: `npm test`. App checks: `npm run smoke -- race` (also `regions`, `bluetooth`); screenshots go to `screenshots/`. Retake the pictures above with `npm run smoke -- readme`.
+Tests: `npm test`. App checks: `npm run smoke -- race` (also `regions`, `bluetooth`, `logbook`, `export`); screenshots go to `screenshots/`. Retake the pictures above with `npm run smoke -- readme`.
