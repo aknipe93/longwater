@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { halfWidth, place } from './course.js';
+import { place } from './course.js';
 import { formatTime } from './session.js';
 
 function sign(text, color) {
@@ -53,17 +53,17 @@ export class Markers extends THREE.Group {
   #group(d) {
     const p = place(this.start + d), g = new THREE.Group();
     g.position.set(p.x, 0, p.z); g.rotation.y = p.heading; this.add(g);
-    return [g, halfWidth(p.q)];
+    return g;
   }
 
   #board(d, text) {
-    const [g] = this.#group(d), panel = this.#panel(text, '#f1f6f1', 3.4, 0.85);
+    const g = this.#group(d), panel = this.#panel(text, '#f1f6f1', 3.4, 0.85);
     panel.position.set(-7.6, 1.9, 0);
     g.add(panel, this.#post(-9, 2.6), this.#post(-6.2, 2.6));
   }
 
   #arch(d) {
-    const [g] = this.#group(d), w = 18, panel = this.#panel('Finish', '#ff6a2b', 7, 1.75);
+    const g = this.#group(d), w = 18, panel = this.#panel('Finish', '#ff6a2b', 7, 1.75);
     panel.position.set(4.5, 5.6, 0.1);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 2, 0.5, 0.3), new THREE.MeshLambertMaterial({ color: 0xf1f6f1 }));
     bar.position.set(4.5, 6.4, -0.1); this.#owned.push(bar.geometry, bar.material);

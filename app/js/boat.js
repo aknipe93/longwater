@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp01, lerp, smooth } from './course.js';
+import { clamp01, lerp, smooth } from './maths.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const PIVOT = { x: 0.8, y: 0.44, z: 0.1 }, INBOARD = 0.86, OUTBOARD = 1.95;

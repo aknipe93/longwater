@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PM5, emptyTelemetry } from './pm5.js';
 import { Simulator, paceToWatts } from './simulator.js';
 import { DistanceFollower, Session, formatPace, formatTime } from './session.js';
-import { REGIONS, lerp, place, regionIndexAt, regionNameAt, regionStart } from './course.js';
+import { COURSES, course, lerp, place, setCourse } from './course.js';
 import { World } from './world.js';
 import { Boat, Puddles, StrokeAnimator } from './boat.js';
 import { Markers, goalName } from './markers.js';
@@ -38,8 +38,8 @@ addEventListener('resize', resize); resize();
 
 // ---------- State ----------
 let source = null, session = null, markers = null, follower = new DistanceFollower();
-let start = regionStart(0), cameraIndex = 0, rivalPosition = 0, region = null, finishedAt = null, lastRow = null, clock = 0, packetAt = 0;
-const settings = { goal: 3, region: 0, pace: 130, rival: 'pace', ...load('longwater.settings', {}) };
+let start = 0, cameraIndex = 0, rivalPosition = 0, region = null, finishedAt = null, lastRow = null, clock = 0, packetAt = 0;
+const settings = { goal: 3, course: 0, region: 0, pace: 130, rival: 'pace', ...load('longwater.settings', {}) };
 const screen = () => document.body.dataset.screen;
 const show = (name) => { document.body.dataset.screen = name; resize(); };
 const telemetry = () => source?.telemetry ?? emptyTelemetry();
@@ -113,7 +113,15 @@ function radios(id, name, labels, selected, onChange) {
   }));
 }
 radios('goals', 'goal', GOALS.map(goalName), settings.goal, (i) => { settings.goal = i; refreshMenu(); });
-radios('regions', 'region', REGIONS.map((r) => r.name), settings.region, (i) => { settings.region = i; start = regionStart(i); refreshMenu(); });
+function chooseCourse(index, region = 0) {
+  setCourse(index); settings.course = COURSES.indexOf(course); settings.region = course.starts[region] ? region : 0;
+  $('regions').querySelectorAll('label').forEach((label) => label.remove());
+  radios('regions', 'region', course.starts.map((r) => r.name), settings.region, (i) => { settings.region = i; goToStart(); refreshMenu(); });
+  $('course-credit').textContent = course.credit;
+  world.reset(); goToStart(); refreshMenu();
+}
+const goToStart = () => { start = course.starts[settings.region].s; };
+radios('courses', 'course', COURSES.map((c) => c.name), settings.course, (i) => chooseCourse(i));
 document.querySelectorAll('[name=rival]').forEach((input) => { input.onchange = () => { settings.rival = input.value; refreshMenu(); }; });
 const changePace = (by) => { settings.pace = Math.min(200, Math.max(80, settings.pace + by)); refreshMenu(); };
 $('pace-slower').onclick = () => changePace(1); $('pace-faster').onclick = () => changePace(-1);
@@ -201,7 +209,7 @@ function begin() {
   const goal = GOALS[settings.goal];
   const rival = settings.rival === 'pace' ? { type: 'pace', pace: settings.pace } : settings.rival === 'best' ? { type: 'best', samples: bests()[goalKey(goal)].samples } : null;
   session = new Session(goal, rival); follower = new DistanceFollower();
-  start = regionStart(settings.region); rivalPosition = 0; region = null; finishedAt = null;
+  goToStart(); rivalPosition = 0; region = null; finishedAt = null;
   markers?.dispose(); markers = new Markers(start, goal, !!rival); scene.add(markers);
   $('track').hidden = !goal; $('track-rival').hidden = !rival;
   $('demo-keys').hidden = !(source instanceof Simulator);
@@ -237,7 +245,7 @@ function finish() {
 }
 
 function toMenu() {
-  session = null; lastRow = null; markers?.dispose(); markers = null; follower = new DistanceFollower(); start = regionStart(settings.region);
+  session = null; lastRow = null; markers?.dispose(); markers = null; follower = new DistanceFollower(); goToStart();
   refreshMenu(); refreshRower(); refreshLogbook(); show('menu');
 }
 $('start').onclick = begin; $('to-menu').onclick = toMenu; $('finish').onclick = finish; $('keep').onclick = () => $('end').close();
@@ -284,9 +292,9 @@ function updateHud(t) {
 }
 
 function announceRegion(q) {
-  const index = regionIndexAt(q);
-  if (index === region) return;
-  region = index; $('region-toast').textContent = regionNameAt(q); $('region-toast').classList.add('show');
+  const name = course.nameAt(q);
+  if (name === region) return;
+  region = name; $('region-toast').textContent = name; $('region-toast').classList.add('show');
   clearTimeout(announceRegion.timer); announceRegion.timer = setTimeout(() => $('region-toast').classList.remove('show'), 4000);
 }
 
@@ -297,6 +305,7 @@ const cameras = [
   { eye: [-0.5, 1.15, -4.9], look: [0.6, 0.75, 1.5] },
   { eye: [1, 13, 13], look: [1, 0, -6] },
   { eye: [0, 1.12, -0.9], look: [0, 0.95, -30] },
+  { eye: [7.5, 2.6, 4.5], look: [-9, 2.6, -5] },
 ];
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), smoothEye = new THREE.Vector3(), smoothLook = new THREE.Vector3();
 let snap = true, cameraKey = '';
@@ -366,6 +375,6 @@ renderer.setAnimationLoop((now) => {
   frame(Math.min(ms / 1000, 0.1));
 });
 
-start = regionStart(settings.region); refreshMenu(); refreshRower(); refreshLogbook();
+chooseCourse(settings.course, settings.region); refreshRower(); refreshLogbook();
 // Handle used by scripts/smoke.cjs.
-window.longwater = { use, get source() { return source; }, get session() { return session; }, stats, renderer, setCamera: (i) => { cameraIndex = i; }, get quality() { return { ratio: ratios[ratioIndex], halfRate: world.halfRateReflections }; } };
+window.longwater = { use, get source() { return source; }, get session() { return session; }, stats, renderer, setCamera: (i) => { cameraIndex = i; }, get quality() { return { ratio: ratios[ratioIndex], halfRate: world.halfRateReflections, buildMs: Math.round(world.buildMs), triangles: renderer.info.render.triangles }; } };

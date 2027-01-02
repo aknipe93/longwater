@@ -12,19 +12,28 @@ npm start
 
 1. Wake the PM5. From its main menu choose **Connect** (older firmware: **More Options**, then **Turn Wireless On**).
 2. Click **Connect PM5** and pick your monitor. Close ErgData or any other app that is already connected to it.
-3. Choose a distance or time, a starting region and who to row alongside, then **Start rowing**. The clock starts on your first stroke.
+3. Choose a distance or time, a course, where to start and who to row alongside, then **Start rowing**. The clock starts on your first stroke.
 
 You do not need to set a workout on the monitor; *Just Row* is fine. **Use demo rower** tries the game without the machine.
 
 | Key | Action |
 | --- | --- |
-| C | Next camera: chase, side, facing the rower's way, drone, bow |
+| C | Next camera: chase, side, facing the rower's way, drone, bow, towards the left bank (best for Boathouse Row) |
 | M | Sound on or off |
 | F | Full screen |
 | ↑ ↓ | Demo rower effort |
 | Esc | End the row |
 
 Finished distance and timed rows set your best, which you can then race. History stays on this computer.
+
+## Courses
+
+- **Longwater:** an endless invented river through five regions.
+- **Schuylkill River, Philadelphia:** about 7 km from Falls Bridge, under the Strawberry Mansion, Columbia and Girard Avenue bridges, past Boathouse Row at dusk, then the Water Works and the Art Museum. At the end you turn and row back. **Boathouse Row** starts you about 200 m above it.
+
+![Rowing past the lit gables of Boathouse Row, with the Art Museum and Center City ahead](docs/boathouse-row.jpg)
+
+The river's shape, the bridges' positions and each boathouse's place and footprint come from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the ODbL. Building designs, colours and heights are approximations, and Fairmount Dam is left out so you can row on past it.
 
 ## Log your meters
 
@@ -75,7 +84,10 @@ Taken with the demo rower.
 | `app/js/session.js` | Timing, finish, rivals, motion smoothing |
 | `app/js/export.js` | CSV export |
 | `logbook.cjs` | Concept2 Logbook sign-in, saved rows and upload (behind the flag) |
-| `app/js/course.js` | River shape and the five regions; edit `REGIONS` to restyle or add one |
+| `app/js/course.js` | The list of courses and the one in use |
+| `app/js/longwater.js` | The invented river; edit `REGIONS` to restyle or add one |
+| `app/js/schuylkill.js`, `schuylkill-data.js` | The Schuylkill: landmarks, light and map data |
+| `app/js/landmarks.js` | Bridges, boathouses, museum and skyline |
 | `app/js/world.js`, `boat.js`, `markers.js` | 3D scenery, boat and rower, buoys and boards |
 
-Tests: `npm test`. App checks: `npm run smoke -- race` (also `regions`, `bluetooth`, `logbook`, `export`); screenshots go to `screenshots/`. Retake the pictures above with `npm run smoke -- readme`.
+Tests: `npm test`. App checks: `npm run smoke -- race` (also `regions`, `bluetooth`, `logbook`, `export`, `schuylkill`); screenshots go to `screenshots/`. Retake the pictures above with `npm run smoke -- readme`.

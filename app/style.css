@@ -17,9 +17,9 @@ button:disabled { background: #17353e; color: #7f9da1; cursor: default; }
 :focus-visible, input:focus-visible + span { outline: 3px solid var(--foam); outline-offset: 2px; }
 .row { display: flex; gap: 8px; }
 
-#menu { scrollbar-width: thin; scrollbar-color: #2f6470 var(--deep); position: fixed; inset: 0 auto 0 0; width: 432px; padding: 30px 34px; overflow-y: auto; background: var(--deep); display: none; flex-direction: column; gap: 20px; }
+#menu { scrollbar-width: thin; scrollbar-color: #2f6470 var(--deep); position: fixed; inset: 0 auto 0 0; width: 432px; padding: 22px 34px; overflow-y: auto; background: var(--deep); display: none; flex-direction: column; gap: 14px; }
 [data-screen=menu] #menu { display: flex; }
-h1 { font-size: 58px; line-height: .95; letter-spacing: -.01em; }
+h1 { font-size: 46px; line-height: .95; letter-spacing: -.01em; }
 #menu h2, legend { font-size: 18px; color: var(--mist); font-weight: 500; padding: 0; margin-bottom: 6px; }
 #rower-status { font-size: 24px; font-weight: 600; margin-bottom: 10px; }
 #picker { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--deep-2); display: grid; gap: 10px; justify-items: start; }
@@ -37,6 +37,8 @@ fieldset input:disabled + span { background: #12323b; color: #7f9da1; cursor: de
 #pace-control output { font-size: 27px; min-width: 52px; text-align: center; }
 small { font-size: 17px; font-weight: 500; }
 #start-hint { color: var(--mist); font-size: 18px; margin-top: -10px; }
+#course-credit { color: var(--mist); font-size: 16px; margin-top: -12px; }
+#course-credit:empty { display: none; }
 #history table { width: 100%; border-collapse: collapse; font-size: 18px; }
 #history td { padding: 4px 0; border-top: 1px solid var(--deep-2); }
 #history td:not(:first-child) { text-align: right; }
